@@ -1129,9 +1129,23 @@ function ENT:OnTakeDamage(dmg)
 	end)
 end
 
+-- Premature crawlers never rage, and rage is the only way into the knocked out state where blows add up,
+-- so their hits are counted here instead: two separate damage events, of any size, and it dies.
+-- This ignores the killable setting on purpose. A runt is a small detail, not a real crawler, so
+-- killable only guards the full grown ones.
+local RUNT_HITS = 2
+
 function ENT:Hurt(attacker, from)
 	local now = CurTime()
 	if self:GetAct() == EvilCrawler.ACT_DEAD then return end
+
+	if self:GetRunt() then
+		self.RuntHits = (self.RuntHits or 0) + 1
+		if self.RuntHits >= RUNT_HITS then
+			self:Die()
+			return
+		end
+	end
 
 	if now >= (self.NextPain or 0) then
 		self.NextPain = now + 1.5
@@ -1429,6 +1443,11 @@ function ENT:ShotHits(src, dir, range, shooter)
 	return hit, enter
 end
 
+-- The legs are only drawn, they reach well past the collision box, so bullets are caught here instead,
+-- against a sphere round the body. The bullet then stops at the sphere, short of the box.
+-- That only holds while the box sits inside the sphere. A corner poking out (12 * size * 1.73 vs
+-- BodyHeight * SHOT_RADIUS, short legged crawlers) lets the bullet reach the box too,
+-- and OnTakeDamage counts the same shot a second time.
 hook.Add("EntityFireBullets", "EvilCrawlerShot", function(shooter, data)
 	shooter.EvilCrawlerFiredAt = CurTime()
 	local dir = data.Dir:GetNormalized()
